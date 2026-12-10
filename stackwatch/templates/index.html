@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StackWatch — Multi-Source Tech Stack CVE Enumerator</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🛡️</div>
+      <div>
+        <h1>StackWatch</h1>
+        <p class="subtitle">App Inventory, Tech Stack &amp; Multi-Source CVE Enumerator</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-scan-all" class="btn btn-primary">⚡ Scan All Apps</button>
+      <button id="btn-open-settings" class="btn btn-secondary">⚙️ Sources &amp; API Keys</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Strip -->
+    <section class="kpi-grid" id="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">Applications</span>
+        <strong class="kpi-value" id="kpi-apps">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Modules / Stacks</span>
+        <strong class="kpi-value" id="kpi-modules">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Total Findings</span>
+        <strong class="kpi-value" id="kpi-findings">0</strong>
+      </div>
+      <div class="kpi-card kpi-critical">
+        <span class="kpi-label">Critical</span>
+        <strong class="kpi-value" id="kpi-critical">0</strong>
+      </div>
+      <div class="kpi-card kpi-high">
+        <span class="kpi-label">High</span>
+        <strong class="kpi-value" id="kpi-high">0</strong>
+      </div>
+      <div class="kpi-card kpi-kev">
+        <span class="kpi-label">CISA KEV Exploited</span>
+        <strong class="kpi-value" id="kpi-kev">0</strong>
+      </div>
+    </section>
+
+    <!-- Live Scan Status Bar -->
+    <section id="scan-banner" class="scan-banner hidden">
+      <div class="scan-banner-head">
+        <div>
+          <strong id="scan-banner-title">Scanning...</strong>
+          <span id="scan-banner-meta" class="muted"></span>
+        </div>
+        <button id="btn-dismiss-banner" class="btn-icon" title="Dismiss">✕</button>
+      </div>
+      <div id="scan-source-pills" class="source-pills"></div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="inventory">📦 Apps &amp; Tech Stacks</button>
+      <button class="tab" data-tab="cves">🔍 CVE Check Table <span id="tab-cve-badge" class="badge">0</span></button>
+      <button class="tab" data-tab="scans">📡 Scan History &amp; Sources</button>
+    </nav>
+
+    <!-- TAB 1: Apps & Tech Stacks -->
+    <section id="tab-inventory" class="tab-panel active">
+      <div class="split-layout">
+        <!-- Apps Sidebar -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Applications</h2>
+            <button id="btn-new-app" class="btn btn-primary btn-sm">+ Add App</button>
+          </div>
+          <div id="apps-list" class="apps-list"></div>
+        </div>
+
+        <!-- Selected App Modules -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 id="selected-app-title">Select or Create an App</h2>
+              <p id="selected-app-meta" class="muted"></p>
+            </div>
+            <div class="btn-group" id="app-actions-group" style="display:none;">
+              <button id="btn-scan-app" class="btn btn-primary btn-sm">⚡ Scan App</button>
+              <button id="btn-add-module" class="btn btn-secondary btn-sm">+ Add Module</button>
+              <button id="btn-bulk-module" class="btn btn-secondary btn-sm">📋 Bulk Import</button>
+              <button id="btn-edit-app" class="btn btn-ghost btn-sm">Edit App</button>
+              <button id="btn-delete-app" class="btn btn-danger btn-sm">Delete</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Module / Package</th>
+                  <th>Version</th>
+                  <th>Tech Stack</th>
+                  <th>Ecosystem</th>
+                  <th>Vendor</th>
+                  <th>CVEs</th>
+                  <th>Last Scanned</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="modules-tbody">
+                <tr><td colspan="8" class="empty-cell">Select an app on the left or create a new app to add its tech stacks and modules.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CVE Check Table -->
+    <section id="tab-cves" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>CVE Check Table</h2>
+          <div class="btn-group">
+            <button id="btn-export-csv" class="btn btn-secondary btn-sm">⬇ Export CSV</button>
+            <button id="btn-export-json" class="btn btn-secondary btn-sm">⬇ Export JSON</button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input type="text" id="filter-search" placeholder="Search CVE ID, module, tech stack, summary..." />
+          <select id="filter-app"><option value="">All Apps</option></select>
+          <select id="filter-severity">
+            <option value="">All Severities</option>
+            <option value="CRITICAL">CRITICAL</option>
+            <option value="HIGH">HIGH</option>
+            <option value="MEDIUM">MEDIUM</option>
+            <option value="LOW">LOW</option>
+            <option value="UNKNOWN">UNKNOWN</option>
+          </select>
+          <select id="filter-source"><option value="">All Sources</option></select>
+          <select id="filter-triage">
+            <option value="">All Triage</option>
+            <option value="open">Open</option>
+            <option value="investigating">Investigating</option>
+            <option value="mitigated">Mitigated</option>
+            <option value="accepted_risk">Accepted Risk</option>
+            <option value="false_positive">False Positive</option>
+          </select>
+          <label class="checkbox-pill">
+            <input type="checkbox" id="filter-kev" />
+            <span>🔥 CISA KEV Only</span>
+          </label>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>CVE / Advisory</th>
+                <th>App &amp; Module</th>
+                <th>Tech Stack</th>
+                <th>Severity / CVSS</th>
+                <th>EPSS</th>
+                <th>Confidence</th>
+                <th>Fixed Version(s)</th>
+                <th>Sources</th>
+                <th>Triage</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="findings-tbody">
+              <tr><td colspan="10" class="empty-cell">No CVE findings yet. Add an app &amp; modules and run a scan.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Scan History & Sources -->
+    <section id="tab-scans" class="tab-panel">
+      <div class="split-equal">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Recent Scan Runs</h2>
+            <button id="btn-refresh-scans" class="btn btn-secondary btn-sm">↻ Refresh</button>
+          </div>
+          <div id="scans-list" class="scans-list"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Integrated Intelligence Sources</h2>
+          </div>
+          <div id="sources-catalog" class="sources-catalog"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Create/Edit App -->
+  <div id="modal-app" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-app-title">Add Application</h3>
+        <button class="btn-icon modal-close">✕</button>
+      </div>
+      <form id="form-app">
+        <input type="hidden" id="app-id" />
+        <label>App Name *
+          <input type="text" id="app-name" required placeholder="e.g. Customer Billing Portal" />
+        </label>
+        <div class="form-row">
+          <label>Environment
+            <select id="app-env">
+              <option value="production">Production</option>
+              <option value="staging">Staging</option>
+              <option value="development">Development</option>
+              <option value="internal">Internal</option>
+            </select>
+          </label>
+          <label>Owner / Team
+            <input type="text" id="app-owner" placeholder="e.g. Platform Security" />
+          </label>
+        </div>
+        <label>Description
+          <textarea id="app-desc" rows="3" placeholder="Brief summary of application architecture..."></textarea>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost modal-close">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save App</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add/Edit Module -->
+  <div id="modal-module" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-module-title">Add Tech Stack / Module</h3>
+        <button class="btn-icon modal-close">✕</button>
+      </div>
+      <form id="form-module">
+        <input type="hidden" id="module-id" />
+        <div class="form-row">
+          <label>Module / Package Name *
+            <input type="text" id="module-name" required placeholder="e.g. requests, express, nginx, log4j-core" />
+          </label>
+          <label>Identified Version *
+            <input type="text" id="module-version" required placeholder="e.g. 2.28.0, 4.18.2, 1.24.0" />
+          </label>
+        </div>
+        <div class="form-row">
+          <label>Ecosystem *
+            <select id="module-ecosystem"></select>
+          </label>
+          <label>Tech Stack Layer / Label
+            <input type="text" id="module-stack" placeholder="e.g. Python Backend, Web Server, Database" />
+          </label>
+        </div>
+        <div class="form-row">
+          <label>Vendor (optional, helps NVD/MSRC/CIRCL)
+            <input type="text" id="module-vendor" placeholder="e.g. apache, microsoft, nginx" />
+          </label>
+          <label>PURL (optional)
+            <input type="text" id="module-purl" placeholder="e.g. pkg:pypi/requests@2.28.0" />
+          </label>
+        </div>
+        <label>CPE 2.3 (optional)
+          <input type="text" id="module-cpe" placeholder="e.g. cpe:2.3:a:f5:nginx:1.24.0:*:*:*:*:*:*:*" />
+        </label>
+        <label>Notes
+          <input type="text" id="module-notes" placeholder="Where this module is used..." />
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost modal-close">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Module</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Bulk Import Modules -->
+  <div id="modal-bulk" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Bulk Import Tech Stacks / Modules</h3>
+        <button class="btn-icon modal-close">✕</button>
+      </div>
+      <form id="form-bulk">
+        <div class="form-row">
+          <label>Default Ecosystem
+            <select id="bulk-ecosystem"></select>
+          </label>
+          <label>Default Tech Stack Label
+            <input type="text" id="bulk-stack" placeholder="e.g. Backend API" />
+          </label>
+        </div>
+        <label>Paste requirements.txt, package.json, or lines (<code>name | version | ecosystem | tech_stack</code>)
+          <textarea id="bulk-text" rows="9" required placeholder="flask==2.2.2&#10;requests==2.28.0&#10;nginx | 1.22.0 | generic | Reverse Proxy | nginx"></textarea>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost modal-close">Cancel</button>
+          <button type="submit" class="btn btn-primary">Import Modules</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Settings / API Keys -->
+  <div id="modal-settings" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3>CVE Sources &amp; API Keys</h3>
+        <button class="btn-icon modal-close">✕</button>
+      </div>
+      <form id="form-settings">
+        <div class="form-row">
+          <label>NVD API Key (optional, raises rate limit)
+            <input type="password" id="set-nvd-key" placeholder="Leave blank to keep existing" />
+            <small id="set-nvd-status" class="muted"></small>
+          </label>
+          <label>GitHub Token (optional, raises GHSA limit)
+            <input type="password" id="set-gh-token" placeholder="Leave blank to keep existing" />
+            <small id="set-gh-status" class="muted"></small>
+          </label>
+        </div>
+        <div class="settings-sources">
+          <p class="muted" style="margin-bottom:8px;">Enabled CVE Discovery &amp; Enrichment Sources:</p>
+          <div id="settings-sources-list" class="settings-source-grid"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost modal-close">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Drawer / Modal: CVE Details -->
+  <div id="modal-cve-detail" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="detail-cve-id">CVE-XXXX-XXXX</h3>
+          <p id="detail-subtitle" class="muted"></p>
+        </div>
+        <button class="btn-icon modal-close">✕</button>
+      </div>
+      <div id="detail-body" class="detail-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
