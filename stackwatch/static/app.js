@@ -31,12 +31,76 @@ function fmtDate(iso) {
   }
 }
 
-function toast(msg) {
+function toast(msg, variant = "alert-info") {
   const el = $("#toast");
+  el.className = `alert ${variant} shadow-lg text-sm py-2.5 px-4`;
   el.textContent = msg;
   el.classList.remove("hidden");
   clearTimeout(el._t);
   el._t = setTimeout(() => el.classList.add("hidden"), 3500);
+}
+
+function openModal(sel) {
+  const dlg = $(sel);
+  if (!dlg) return;
+  if (typeof dlg.showModal === "function") {
+    if (!dlg.open) dlg.showModal();
+  } else {
+    dlg.classList.add("modal-open");
+  }
+}
+
+function closeModal(sel) {
+  const dlg = typeof sel === "string" ? $(sel) : sel;
+  if (!dlg) return;
+  if (typeof dlg.close === "function") {
+    if (dlg.open) dlg.close();
+  } else {
+    dlg.classList.remove("modal-open");
+  }
+}
+
+function sevBadgeClass(sev) {
+  switch ((sev || "UNKNOWN").toUpperCase()) {
+    case "CRITICAL":
+      return "sev-critical";
+    case "HIGH":
+      return "sev-high";
+    case "MEDIUM":
+      return "sev-medium";
+    case "LOW":
+      return "sev-low";
+    case "NONE":
+    case "INFO":
+    case "INFORMATIONAL":
+      return "sev-info";
+    default:
+      return "badge-ghost";
+  }
+}
+
+function sevLabel(sev) {
+  const upper = (sev || "UNKNOWN").toUpperCase();
+  if (upper === "NONE" || upper === "INFO" || upper === "INFORMATIONAL") {
+    return "INFORMATIONAL";
+  }
+  return upper;
+}
+
+function statusBadgeClass(status) {
+  switch (status) {
+    case "ok":
+    case "completed":
+      return "badge-success";
+    case "error":
+    case "failed":
+      return "badge-error";
+    case "rate_limited":
+    case "running":
+      return "badge-warning";
+    default:
+      return "badge-ghost";
+  }
 }
 
 async function api(url, opts = {}) {
@@ -51,27 +115,35 @@ async function api(url, opts = {}) {
   return data;
 }
 
-// --- Tabs & Modals ---
+// --- Theme & Tabs & Modals ---
+
+function initTheme() {
+  const sel = $("#theme-select");
+  const saved = localStorage.getItem("stackwatch_theme") || "night";
+  document.documentElement.setAttribute("data-theme", saved);
+  if (sel) {
+    sel.value = saved;
+    sel.addEventListener("change", () => {
+      const theme = sel.value || "night";
+      document.documentElement.setAttribute("data-theme", theme);
+      localStorage.setItem("stackwatch_theme", theme);
+    });
+  }
+}
 
 function initTabs() {
   $$(".tab").forEach((btn) => {
     btn.addEventListener("click", () => {
-      $$(".tab").forEach((t) => t.classList.remove("active"));
+      $$(".tab").forEach((t) => t.classList.remove("tab-active"));
       $$(".tab-panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
+      btn.classList.add("tab-active");
       $(`#tab-${btn.dataset.tab}`).classList.add("active");
     });
   });
 
   $$(".modal-close").forEach((btn) => {
     btn.addEventListener("click", () => {
-      btn.closest(".modal").classList.add("hidden");
-    });
-  });
-
-  $$(".modal").forEach((m) => {
-    m.addEventListener("click", (e) => {
-      if (e.target === m) m.classList.add("hidden");
+      closeModal(btn.closest("dialog.modal"));
     });
   });
 }
@@ -135,25 +207,29 @@ function populateSelectors() {
 function renderApps() {
   const list = $("#apps-list");
   if (!state.apps.length) {
-    list.innerHTML = `<p class="muted">No applications yet. Click "+ Add App" to get started.</p>`;
+    list.innerHTML = `<p class="text-xs text-base-content/60">No applications yet. Click "+ Add App" to get started.</p>`;
     return;
   }
   list.innerHTML = state.apps
-    .map(
-      (a) => `
-      <div class="app-item ${a.id === state.selectedAppId ? "active" : ""}" data-id="${a.id}">
-        <div class="app-item-top">
-          <span class="app-item-name">${esc(a.name)}</span>
-          <span class="badge">${esc(a.environment)}</span>
+    .map((a) => {
+      const isActive = a.id === state.selectedAppId;
+      const cls = isActive
+        ? "border-primary bg-primary/10 shadow-xs"
+        : "border-base-300 bg-base-200/70 hover:border-base-content/30";
+      return `
+      <div class="app-item cursor-pointer rounded-box border p-3 transition-colors ${cls}" data-id="${a.id}">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-semibold text-sm truncate">${esc(a.name)}</span>
+          <span class="badge badge-xs badge-soft badge-neutral">${esc(a.environment)}</span>
         </div>
-        <div class="app-item-meta">
+        <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-base-content/60">
           <span>${a.module_count || 0} modules</span>
           <span>${a.finding_count || 0} CVEs</span>
-          ${a.critical_count ? `<span style="color:#f87171">${a.critical_count} CRIT</span>` : ""}
-          ${a.kev_count ? `<span style="color:#fb7185">🔥 ${a.kev_count} KEV</span>` : ""}
+          ${a.critical_count ? `<span class="badge badge-xs ${sevBadgeClass("CRITICAL")}">${a.critical_count} CRIT</span>` : ""}
+          ${a.kev_count ? `<span class="badge badge-xs badge-soft badge-secondary">🔥 ${a.kev_count} KEV</span>` : ""}
         </div>
-      </div>`
-    )
+      </div>`;
+    })
     .join("");
 
   $$(".app-item").forEach((el) => {
@@ -171,7 +247,7 @@ async function selectApp(appId) {
     $("#selected-app-meta").textContent = "";
     $("#app-actions-group").style.display = "none";
     $("#modules-tbody").innerHTML =
-      `<tr><td colspan="8" class="empty-cell">Select an app on the left or create a new app to add its tech stacks and modules.</td></tr>`;
+      `<tr><td colspan="8" class="text-center text-base-content/60 py-8">Select an app on the left or create a new app to add its tech stacks and modules.</td></tr>`;
     return;
   }
 
@@ -187,30 +263,35 @@ async function selectApp(appId) {
 function renderModules() {
   const tbody = $("#modules-tbody");
   if (!state.modules.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No modules added to this app yet. Use "+ Add Module" or "Bulk Import".</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center text-base-content/60 py-8">No modules added to this app yet. Use "+ Add Module" or "Bulk Import".</td></tr>`;
     return;
   }
   tbody.innerHTML = state.modules
     .map(
       (m) => `
-      <tr>
-        <td><strong>${esc(m.name)}</strong>${m.notes ? `<div class="muted">${esc(m.notes)}</div>` : ""}</td>
-        <td><code>${esc(m.version)}</code></td>
-        <td>${esc(m.tech_stack || "—")}</td>
-        <td><span class="badge">${esc(m.ecosystem)}</span></td>
-        <td>${esc(m.vendor || "—")}</td>
+      <tr class="hover:bg-base-200/50">
         <td>
-          <strong>${m.finding_count || 0}</strong>
-          ${m.critical_count ? `<span class="pill sev-CRITICAL">${m.critical_count} C</span>` : ""}
-          ${m.high_count ? `<span class="pill sev-HIGH">${m.high_count} H</span>` : ""}
-          ${m.kev_count ? `<span class="pill pill-kev">🔥 ${m.kev_count}</span>` : ""}
+          <div class="font-semibold">${esc(m.name)}</div>
+          ${m.notes ? `<div class="text-xs text-base-content/60">${esc(m.notes)}</div>` : ""}
         </td>
-        <td class="muted">${fmtDate(m.last_scanned_at)}</td>
+        <td><code class="kbd kbd-xs font-mono">${esc(m.version)}</code></td>
+        <td class="text-xs">${esc(m.tech_stack || "—")}</td>
+        <td><span class="badge badge-xs badge-outline">${esc(m.ecosystem)}</span></td>
+        <td class="text-xs">${esc(m.vendor || "—")}</td>
         <td>
-          <div class="btn-group">
-            <button class="btn btn-primary btn-sm btn-scan-mod" data-id="${m.id}">Scan</button>
-            <button class="btn btn-secondary btn-sm btn-edit-mod" data-id="${m.id}">Edit</button>
-            <button class="btn btn-danger btn-sm btn-del-mod" data-id="${m.id}">Del</button>
+          <div class="flex flex-wrap items-center gap-1">
+            <strong>${m.finding_count || 0}</strong>
+            ${m.critical_count ? `<span class="badge badge-xs ${sevBadgeClass("CRITICAL")}">${m.critical_count} C</span>` : ""}
+            ${m.high_count ? `<span class="badge badge-xs ${sevBadgeClass("HIGH")}">${m.high_count} H</span>` : ""}
+            ${m.kev_count ? `<span class="badge badge-xs badge-soft badge-secondary">🔥 ${m.kev_count}</span>` : ""}
+          </div>
+        </td>
+        <td class="text-xs text-base-content/60 whitespace-nowrap">${fmtDate(m.last_scanned_at)}</td>
+        <td>
+          <div class="flex items-center gap-1.5 whitespace-nowrap">
+            <button class="btn btn-primary btn-xs btn-scan-mod" data-id="${m.id}">Scan</button>
+            <button class="btn btn-soft btn-xs btn-edit-mod" data-id="${m.id}">Edit</button>
+            <button class="btn btn-error btn-soft btn-xs btn-del-mod" data-id="${m.id}">Del</button>
           </div>
         </td>
       </tr>`
@@ -262,43 +343,45 @@ async function refreshFindings() {
 function renderFindings() {
   const tbody = $("#findings-tbody");
   if (!state.findings.length) {
-    tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">No CVE findings match the current filters.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="text-center text-base-content/60 py-8">No CVE findings match the current filters.</td></tr>`;
     return;
   }
   tbody.innerHTML = state.findings
     .map((f) => {
       const epssPct = f.epss_score != null ? `${(f.epss_score * 100).toFixed(2)}%` : "—";
       const cvss = f.cvss_score != null ? f.cvss_score.toFixed(1) : "—";
-      const fixed = (f.fixed_versions || []).slice(0, 3).map((v) => `<code>${esc(v)}</code>`).join(" ") || "—";
-      const sources = (f.sources || []).map((s) => `<span class="pill pill-source">${esc(s)}</span>`).join("");
+      const fixed = (f.fixed_versions || []).slice(0, 3).map((v) => `<code class="kbd kbd-xs font-mono whitespace-nowrap">${esc(v)}</code>`).join(" ") || "—";
+      const sources = (f.sources || []).map((s) => `<span class="badge badge-xs badge-soft badge-info whitespace-nowrap">${esc(s)}</span>`).join(" ");
       return `
-      <tr>
-        <td>
-          <strong>${esc(f.cve_id)}</strong>
-          ${f.in_kev ? `<span class="pill pill-kev">🔥 KEV</span>` : ""}
-          <div class="muted" style="max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(f.summary)}">${esc(f.summary)}</div>
+      <tr class="hover:bg-base-200/50">
+        <td class="min-w-[210px]">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <strong class="whitespace-nowrap">${esc(f.cve_id)}</strong>
+            ${f.in_kev ? `<span class="badge badge-xs badge-error whitespace-nowrap">🔥 KEV</span>` : ""}
+          </div>
+          <div class="text-xs text-base-content/60 max-w-[240px] truncate" title="${esc(f.summary)}">${esc(f.summary)}</div>
         </td>
-        <td>
-          <div><strong>${esc(f.app_name)}</strong></div>
-          <div class="muted">${esc(f.module_name)} <code>${esc(f.module_version)}</code></div>
+        <td class="min-w-[140px]">
+          <div class="font-semibold text-xs">${esc(f.app_name)}</div>
+          <div class="text-xs text-base-content/60 whitespace-nowrap">${esc(f.module_name)} <code class="kbd kbd-xs font-mono">${esc(f.module_version)}</code></div>
         </td>
-        <td>${esc(f.tech_stack || f.ecosystem)}</td>
-        <td>
-          <span class="pill sev-${esc(f.severity)}">${esc(f.severity)}</span>
-          <span class="muted" style="margin-left:4px;">${cvss}</span>
+        <td class="text-xs min-w-[100px]">${esc(f.tech_stack || f.ecosystem)}</td>
+        <td class="whitespace-nowrap">
+          <span class="badge badge-xs ${sevBadgeClass(f.severity)} font-semibold">${esc(sevLabel(f.severity))}</span>
+          <span class="text-xs text-base-content/60 ml-1">${cvss}</span>
         </td>
-        <td>${epssPct}</td>
-        <td><span class="badge">${esc(f.match_confidence)}</span></td>
-        <td>${fixed}</td>
-        <td style="max-width:220px;">${sources}</td>
+        <td class="text-xs whitespace-nowrap">${epssPct}</td>
+        <td class="whitespace-nowrap"><span class="badge badge-xs badge-outline">${esc(f.match_confidence)}</span></td>
+        <td class="min-w-[90px]"><div class="flex flex-wrap gap-1">${fixed}</div></td>
+        <td class="min-w-[230px] max-w-[280px]"><div class="flex flex-wrap gap-1">${sources}</div></td>
         <td>
-          <select class="triage-select" data-id="${f.id}">
+          <select class="select select-xs min-w-[125px] triage-select" data-id="${f.id}">
             ${["open", "investigating", "mitigated", "accepted_risk", "false_positive"]
               .map((st) => `<option value="${st}" ${f.triage_status === st ? "selected" : ""}>${st.replace("_", " ")}</option>`)
               .join("")}
           </select>
         </td>
-        <td><button class="btn btn-secondary btn-sm btn-detail" data-id="${f.id}">Inspect</button></td>
+        <td><button class="btn btn-outline btn-xs btn-detail" data-id="${f.id}">Inspect</button></td>
       </tr>`;
     })
     .join("");
@@ -309,7 +392,7 @@ function renderFindings() {
         method: "PATCH",
         body: JSON.stringify({ triage_status: sel.value }),
       });
-      toast("Triage status updated");
+      toast("Triage status updated", "alert-success");
     });
   });
 
@@ -326,57 +409,60 @@ function openCveDetail(f) {
   $("#detail-subtitle").textContent = `${f.app_name} → ${f.module_name} (${f.module_version}) • ${f.ecosystem}`;
 
   const refsHtml = (f.references || [])
-    .map((r) => `<a href="${esc(r)}" target="_blank" rel="noopener noreferrer">${esc(r)}</a>`)
+    .map((r) => `<a href="${esc(r)}" target="_blank" rel="noopener noreferrer" class="link link-info text-xs break-all">${esc(r)}</a>`)
     .join("");
 
   const kevBox = f.in_kev
-    ? `<div class="detail-box" style="border-color:#e11d48;">
+    ? `<div class="alert alert-error alert-soft border border-error/40 flex-col items-start gap-1">
          <strong>🔥 CISA Known Exploited Vulnerability</strong>
-         <div class="muted">Date Added: ${esc(f.kev_date_added)} | Due Date: ${esc(f.kev_due_date)} | Ransomware: ${esc(f.kev_ransomware || "Unknown")}</div>
-         <p style="margin-top:6px;font-size:13px;">${esc(f.kev_required_action)}</p>
+         <div class="text-xs opacity-80">Date Added: ${esc(f.kev_date_added)} | Due Date: ${esc(f.kev_due_date)} | Ransomware: ${esc(f.kev_ransomware || "Unknown")}</div>
+         <p class="text-xs mt-1">${esc(f.kev_required_action)}</p>
        </div>`
     : "";
 
   $("#detail-body").innerHTML = `
-    <div class="detail-grid">
-      <div class="detail-box">
-        <div class="muted">Severity / CVSS</div>
-        <div><span class="pill sev-${esc(f.severity)}">${esc(f.severity)}</span> <strong>${f.cvss_score ?? "N/A"}</strong></div>
-        <div class="muted" style="margin-top:4px;word-break:break-all;">${esc(f.cvss_vector || "")}</div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="rounded-box bg-base-200 border border-base-300 p-3">
+        <div class="text-xs text-base-content/60 mb-1">Severity / CVSS</div>
+        <div class="flex items-center gap-2">
+          <span class="badge badge-sm ${sevBadgeClass(f.severity)} font-semibold">${esc(sevLabel(f.severity))}</span>
+          <strong>${f.cvss_score ?? "N/A"}</strong>
+        </div>
+        <div class="text-[11px] text-base-content/60 mt-1 break-all">${esc(f.cvss_vector || "")}</div>
       </div>
-      <div class="detail-box">
-        <div class="muted">FIRST EPSS</div>
+      <div class="rounded-box bg-base-200 border border-base-300 p-3">
+        <div class="text-xs text-base-content/60 mb-1">FIRST EPSS</div>
         <div><strong>${f.epss_score != null ? (f.epss_score * 100).toFixed(3) + "%" : "N/A"}</strong></div>
-        <div class="muted">${f.epss_percentile != null ? "Percentile: " + (f.epss_percentile * 100).toFixed(1) + "%" : ""}</div>
+        <div class="text-xs text-base-content/60">${f.epss_percentile != null ? "Percentile: " + (f.epss_percentile * 100).toFixed(1) + "%" : ""}</div>
       </div>
-      <div class="detail-box">
-        <div class="muted">Fixed Versions</div>
-        <div>${(f.fixed_versions || []).map((v) => `<code>${esc(v)}</code>`).join(" ") || "Not specified"}</div>
+      <div class="rounded-box bg-base-200 border border-base-300 p-3">
+        <div class="text-xs text-base-content/60 mb-1">Fixed Versions</div>
+        <div class="flex flex-wrap gap-1">${(f.fixed_versions || []).map((v) => `<code class="kbd kbd-xs font-mono">${esc(v)}</code>`).join("") || "<span class='text-xs'>Not specified</span>"}</div>
       </div>
-      <div class="detail-box">
-        <div class="muted">CWEs &amp; Aliases</div>
-        <div>${(f.cwe_ids || []).join(", ") || "—"}</div>
-        <div class="muted">${(f.aliases || []).join(", ")}</div>
+      <div class="rounded-box bg-base-200 border border-base-300 p-3">
+        <div class="text-xs text-base-content/60 mb-1">CWEs &amp; Aliases</div>
+        <div class="text-xs font-medium">${(f.cwe_ids || []).join(", ") || "—"}</div>
+        <div class="text-xs text-base-content/60 break-words mt-0.5">${(f.aliases || []).join(", ")}</div>
       </div>
     </div>
     ${kevBox}
-    <div class="detail-box">
-      <div class="muted" style="margin-bottom:4px;">Description</div>
-      <p style="font-size:13px;white-space:pre-wrap;">${esc(f.description || f.summary || "No description available.")}</p>
+    <div class="rounded-box bg-base-200 border border-base-300 p-3">
+      <div class="text-xs text-base-content/60 mb-1">Description</div>
+      <p class="text-xs whitespace-pre-wrap leading-relaxed">${esc(f.description || f.summary || "No description available.")}</p>
     </div>
-    <div class="detail-box">
-      <div class="muted" style="margin-bottom:4px;">Matched &amp; Enriched Sources</div>
-      <div>${(f.sources || []).map((s) => `<span class="pill pill-source">${esc(s)}</span>`).join("")}</div>
+    <div class="rounded-box bg-base-200 border border-base-300 p-3">
+      <div class="text-xs text-base-content/60 mb-1.5">Matched &amp; Enriched Sources</div>
+      <div class="flex flex-wrap gap-1.5">${(f.sources || []).map((s) => `<span class="badge badge-sm badge-soft badge-info">${esc(s)}</span>`).join("")}</div>
     </div>
-    <div class="detail-box">
-      <div class="muted" style="margin-bottom:4px;">References</div>
-      <div class="detail-links">${refsHtml || '<span class="muted">No references</span>'}</div>
+    <div class="rounded-box bg-base-200 border border-base-300 p-3">
+      <div class="text-xs text-base-content/60 mb-1">References</div>
+      <div class="flex flex-col gap-1 max-h-36 overflow-y-auto">${refsHtml || '<span class="text-xs text-base-content/60">No references</span>'}</div>
     </div>
-    <div class="detail-box">
-      <div class="muted" style="margin-bottom:6px;">Triage Notes</div>
-      <textarea id="detail-triage-notes" rows="3" style="width:100%;background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px;">${esc(f.triage_notes || "")}</textarea>
-      <div style="margin-top:8px;display:flex;justify-content:flex-end;">
-        <button id="btn-save-notes" class="btn btn-primary btn-sm">Save Notes</button>
+    <div class="rounded-box bg-base-200 border border-base-300 p-3">
+      <div class="text-xs text-base-content/60 mb-1.5">Triage Notes</div>
+      <textarea id="detail-triage-notes" rows="3" class="textarea w-full text-xs">${esc(f.triage_notes || "")}</textarea>
+      <div class="mt-2 flex justify-end">
+        <button id="btn-save-notes" class="btn btn-primary btn-xs">Save Notes</button>
       </div>
     </div>
   `;
@@ -388,10 +474,10 @@ function openCveDetail(f) {
       body: JSON.stringify({ triage_notes: notes }),
     });
     f.triage_notes = notes;
-    toast("Triage notes saved");
+    toast("Triage notes saved", "alert-success");
   });
 
-  $("#modal-cve-detail").classList.remove("hidden");
+  openModal("#modal-cve-detail");
 }
 
 // --- Scanning & Polling ---
@@ -408,7 +494,7 @@ async function startScan(payload = {}) {
       await loadAll();
     }
   } catch (err) {
-    toast(`Scan error: ${err.message}`);
+    toast(`Scan error: ${err.message}`, "alert-error");
   }
 }
 
@@ -421,7 +507,7 @@ function pollScan(scanId) {
       renderScanBanner(scan);
       if (scan.status !== "running") {
         clearInterval(state.pollTimer);
-        toast(`Scan finished: ${scan.total_findings} findings across ${scan.completed_modules} module(s)`);
+        toast(`Scan finished: ${scan.total_findings} findings across ${scan.completed_modules} module(s)`, "alert-success");
         await loadAll();
       }
     } catch {
@@ -432,7 +518,11 @@ function pollScan(scanId) {
 
 function renderScanBanner(scan) {
   const banner = $("#scan-banner");
-  banner.classList.remove("hidden");
+  banner.classList.remove("hidden", "alert-info", "alert-success", "alert-error");
+  if (scan.status === "completed") banner.classList.add("alert-success");
+  else if (scan.status === "running") banner.classList.add("alert-info");
+  else banner.classList.add("alert-error");
+
   const title =
     scan.status === "running"
       ? `⏳ Scanning (${scan.completed_modules}/${scan.total_modules} modules)...`
@@ -440,13 +530,13 @@ function renderScanBanner(scan) {
       ? `✅ Scan Complete — ${scan.total_findings} finding(s) across ${scan.total_modules} module(s)`
       : `❌ Scan Failed: ${scan.error_message}`;
   $("#scan-banner-title").textContent = title;
-  $("#scan-banner-meta").textContent = ` Run #${scan.id}`;
+  $("#scan-banner-meta").textContent = `Run #${scan.id}`;
 
   const stats = scan.source_stats || {};
   $("#scan-source-pills").innerHTML = Object.entries(stats)
     .map(([src, info]) => {
       const st = info.status || "ok";
-      return `<span class="pill pill-${esc(st)}" title="${esc(info.message || "")}">${esc(src)}: ${info.hits ?? 0} (${esc(st)})</span>`;
+      return `<span class="badge badge-xs badge-soft ${statusBadgeClass(st)}" title="${esc(info.message || "")}">${esc(src)}: ${info.hits ?? 0} (${esc(st)})</span>`;
     })
     .join("");
 }
@@ -454,7 +544,7 @@ function renderScanBanner(scan) {
 function renderScans() {
   const container = $("#scans-list");
   if (!state.scans.length) {
-    container.innerHTML = `<p class="muted">No scans executed yet.</p>`;
+    container.innerHTML = `<p class="text-xs text-base-content/60">No scans executed yet.</p>`;
     return;
   }
   container.innerHTML = state.scans
@@ -462,20 +552,23 @@ function renderScans() {
       const pills = Object.entries(s.source_stats || {})
         .map(
           ([src, info]) =>
-            `<span class="pill pill-${esc(info.status || "ok")}" title="${esc(info.message || "")}">${esc(src)}: ${info.hits ?? 0}</span>`
+            `<span class="badge badge-xs badge-soft ${statusBadgeClass(info.status || "ok")}" title="${esc(info.message || "")}">${esc(src)}: ${info.hits ?? 0}</span>`
         )
         .join(" ");
       return `
-      <div class="scan-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <strong>Scan #${s.id} — ${esc(s.status.toUpperCase())}</strong>
-          <span class="muted">${fmtDate(s.started_at)}</span>
+      <div class="rounded-box bg-base-200 border border-base-300 p-3">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <div class="flex items-center gap-2">
+            <strong class="text-sm">Scan #${s.id}</strong>
+            <span class="badge badge-xs ${statusBadgeClass(s.status)}">${esc(s.status.toUpperCase())}</span>
+          </div>
+          <span class="text-xs text-base-content/60">${fmtDate(s.started_at)}</span>
         </div>
-        <div class="muted" style="margin-bottom:8px;">
+        <div class="text-xs text-base-content/60 mb-2">
           Modules: ${s.completed_modules}/${s.total_modules} • Total Findings: ${s.total_findings}
           ${s.error_message ? ` • Error: ${esc(s.error_message)}` : ""}
         </div>
-        <div class="source-pills">${pills}</div>
+        <div class="flex flex-wrap gap-1">${pills}</div>
       </div>`;
     })
     .join("");
@@ -485,12 +578,12 @@ function renderSourcesCatalog() {
   $("#sources-catalog").innerHTML = state.sources
     .map(
       (s) => `
-      <div class="source-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong>${esc(s.name)}</strong>
-          <span class="badge">${esc(s.role)}</span>
+      <div class="rounded-box bg-base-200 border border-base-300 p-3">
+        <div class="flex items-center justify-between gap-2">
+          <strong class="text-sm">${esc(s.name)}</strong>
+          <span class="badge badge-xs badge-outline">${esc(s.role)}</span>
         </div>
-        <p class="muted" style="margin-top:4px;">${esc(s.description)}</p>
+        <p class="text-xs text-base-content/60 mt-1">${esc(s.description)}</p>
       </div>`
     )
     .join("");
@@ -505,7 +598,7 @@ function openAppModal(app = null) {
   $("#app-env").value = app?.environment || "production";
   $("#app-owner").value = app?.owner || "";
   $("#app-desc").value = app?.description || "";
-  $("#modal-app").classList.remove("hidden");
+  openModal("#modal-app");
 }
 
 function openModuleModal(mod = null) {
@@ -519,7 +612,7 @@ function openModuleModal(mod = null) {
   $("#module-purl").value = mod?.purl || "";
   $("#module-cpe").value = mod?.cpe || "";
   $("#module-notes").value = mod?.notes || "";
-  $("#modal-module").classList.remove("hidden");
+  openModal("#modal-module");
 }
 
 async function openSettingsModal() {
@@ -533,16 +626,16 @@ async function openSettingsModal() {
   $("#settings-sources-list").innerHTML = state.sources
     .map(
       (src) => `
-      <label class="source-check-card">
-        <input type="checkbox" class="src-toggle" value="${esc(src.id)}" ${enabled.has(src.id) ? "checked" : ""} />
-        <div>
-          <strong style="color:var(--text);font-size:13px;">${esc(src.name)}</strong>
-          <div class="muted">${esc(src.role)}</div>
+      <label class="label cursor-pointer justify-start gap-2.5 rounded-box bg-base-200 border border-base-300 p-2.5 hover:border-primary/50">
+        <input type="checkbox" class="checkbox checkbox-xs checkbox-primary src-toggle" value="${esc(src.id)}" ${enabled.has(src.id) ? "checked" : ""} />
+        <div class="min-w-0">
+          <div class="font-semibold text-xs text-base-content truncate">${esc(src.name)}</div>
+          <div class="text-[11px] text-base-content/60 truncate">${esc(src.role)}</div>
         </div>
       </label>`
     )
     .join("");
-  $("#modal-settings").classList.remove("hidden");
+  openModal("#modal-settings");
 }
 
 function bindEvents() {
@@ -560,7 +653,7 @@ function bindEvents() {
   });
 
   $("#btn-add-module").addEventListener("click", () => openModuleModal(null));
-  $("#btn-bulk-module").addEventListener("click", () => $("#modal-bulk").classList.remove("hidden"));
+  $("#btn-bulk-module").addEventListener("click", () => openModal("#modal-bulk"));
   $("#btn-scan-app").addEventListener("click", () => {
     if (state.selectedAppId) startScan({ app_id: state.selectedAppId });
   });
@@ -593,8 +686,8 @@ function bindEvents() {
       ? await api(`/api/apps/${id}`, { method: "PUT", body: JSON.stringify(body) })
       : await api("/api/apps", { method: "POST", body: JSON.stringify(body) });
     state.selectedAppId = res.app.id;
-    $("#modal-app").classList.add("hidden");
-    toast(id ? "Application updated" : "Application created");
+    closeModal("#modal-app");
+    toast(id ? "Application updated" : "Application created", "alert-success");
     await loadAll();
   });
 
@@ -617,8 +710,8 @@ function bindEvents() {
     } else {
       await api("/api/modules", { method: "POST", body: JSON.stringify(body) });
     }
-    $("#modal-module").classList.add("hidden");
-    toast(id ? "Module updated" : "Module added");
+    closeModal("#modal-module");
+    toast(id ? "Module updated" : "Module added", "alert-success");
     await loadAll();
   });
 
@@ -633,9 +726,9 @@ function bindEvents() {
         raw_text: $("#bulk-text").value,
       }),
     });
-    $("#modal-bulk").classList.add("hidden");
+    closeModal("#modal-bulk");
     $("#bulk-text").value = "";
-    toast(`Imported ${res.count} module(s)`);
+    toast(`Imported ${res.count} module(s)`, "alert-success");
     await loadAll();
   });
 
@@ -648,12 +741,13 @@ function bindEvents() {
     if (nvd) body.nvd_api_key = nvd;
     if (gh) body.github_token = gh;
     await api("/api/settings", { method: "PUT", body: JSON.stringify(body) });
-    $("#modal-settings").classList.add("hidden");
-    toast("Settings saved");
+    closeModal("#modal-settings");
+    toast("Settings saved", "alert-success");
   });
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  initTheme();
   initTabs();
   bindEvents();
   await loadAll();

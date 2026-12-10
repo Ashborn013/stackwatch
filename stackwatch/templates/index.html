@@ -1,120 +1,140 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="night">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>StackWatch — Multi-Source Tech Stack CVE Enumerator</title>
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css" />
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@5/themes.css" rel="stylesheet" type="text/css" />
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-icon">🛡️</div>
+<body class="min-h-screen bg-base-200 text-base-content">
+  <!-- Top Navbar -->
+  <header class="navbar bg-base-100 border-b border-base-300 sticky top-0 z-30 px-4 lg:px-8 shadow-sm">
+    <div class="navbar-start gap-3">
+      <div class="text-3xl leading-none select-none">🛡️</div>
       <div>
-        <h1>StackWatch</h1>
-        <p class="subtitle">App Inventory, Tech Stack &amp; Multi-Source CVE Enumerator</p>
+        <h1 class="text-lg font-bold tracking-tight leading-tight">StackWatch</h1>
+        <p class="text-xs text-base-content/60 hidden sm:block">App Inventory, Tech Stack &amp; Multi-Source CVE Enumerator</p>
       </div>
     </div>
-    <div class="topbar-actions">
-      <button id="btn-scan-all" class="btn btn-primary">⚡ Scan All Apps</button>
-      <button id="btn-open-settings" class="btn btn-secondary">⚙️ Sources &amp; API Keys</button>
+    <div class="navbar-end gap-2 flex-wrap">
+      <select id="theme-select" class="select select-sm select-bordered w-auto" title="Switch UI Theme" aria-label="Theme">
+        <option value="night">🌙 Night</option>
+        <option value="dark">🌑 Dark</option>
+        <option value="dim">🌆 Dim</option>
+        <option value="dracula">🧛 Dracula</option>
+        <option value="business">💼 Business</option>
+        <option value="corporate">🏢 Corporate</option>
+        <option value="light">☀️ Light</option>
+      </select>
+      <button id="btn-scan-all" class="btn btn-primary btn-sm">⚡ Scan All Apps</button>
+      <button id="btn-open-settings" class="btn btn-outline btn-sm">⚙️ Sources &amp; API Keys</button>
     </div>
   </header>
 
-  <main class="container">
+  <main class="max-w-[1480px] mx-auto px-4 lg:px-6 py-5 space-y-5">
     <!-- KPI Strip -->
-    <section class="kpi-grid" id="kpi-grid">
-      <div class="kpi-card">
-        <span class="kpi-label">Applications</span>
-        <strong class="kpi-value" id="kpi-apps">0</strong>
+    <section id="kpi-grid" class="stats stats-vertical sm:stats-horizontal shadow-sm bg-base-100 border border-base-300 w-full grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div class="stat px-4 py-3">
+        <div class="stat-title text-xs uppercase tracking-wider">Applications</div>
+        <div class="stat-value text-2xl" id="kpi-apps">0</div>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Modules / Stacks</span>
-        <strong class="kpi-value" id="kpi-modules">0</strong>
+      <div class="stat px-4 py-3">
+        <div class="stat-title text-xs uppercase tracking-wider">Modules / Stacks</div>
+        <div class="stat-value text-2xl" id="kpi-modules">0</div>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Total Findings</span>
-        <strong class="kpi-value" id="kpi-findings">0</strong>
+      <div class="stat px-4 py-3">
+        <div class="stat-title text-xs uppercase tracking-wider">Total Findings</div>
+        <div class="stat-value text-2xl" id="kpi-findings">0</div>
       </div>
-      <div class="kpi-card kpi-critical">
-        <span class="kpi-label">Critical</span>
-        <strong class="kpi-value" id="kpi-critical">0</strong>
+      <div class="stat px-4 py-3">
+        <div class="stat-title text-xs uppercase tracking-wider">Critical</div>
+        <div class="stat-value text-2xl kpi-critical-text" id="kpi-critical">0</div>
       </div>
-      <div class="kpi-card kpi-high">
-        <span class="kpi-label">High</span>
-        <strong class="kpi-value" id="kpi-high">0</strong>
+      <div class="stat px-4 py-3">
+        <div class="stat-title text-xs uppercase tracking-wider">High</div>
+        <div class="stat-value text-2xl kpi-high-text" id="kpi-high">0</div>
       </div>
-      <div class="kpi-card kpi-kev">
-        <span class="kpi-label">CISA KEV Exploited</span>
-        <strong class="kpi-value" id="kpi-kev">0</strong>
+      <div class="stat px-4 py-3">
+        <div class="stat-title text-xs uppercase tracking-wider">CISA KEV Exploited</div>
+        <div class="stat-value text-2xl text-secondary" id="kpi-kev">0</div>
       </div>
     </section>
 
-    <!-- Live Scan Status Bar -->
-    <section id="scan-banner" class="scan-banner hidden">
-      <div class="scan-banner-head">
-        <div>
-          <strong id="scan-banner-title">Scanning...</strong>
-          <span id="scan-banner-meta" class="muted"></span>
+    <!-- Live Scan Status Banner -->
+    <section id="scan-banner" class="alert alert-info alert-soft border border-info/30 shadow-sm hidden flex-col items-stretch gap-2">
+      <div class="flex items-center justify-between gap-3 w-full">
+        <div class="flex items-center gap-2 flex-wrap">
+          <strong id="scan-banner-title" class="text-sm">Scanning...</strong>
+          <span id="scan-banner-meta" class="text-xs opacity-70"></span>
         </div>
-        <button id="btn-dismiss-banner" class="btn-icon" title="Dismiss">✕</button>
+        <button id="btn-dismiss-banner" class="btn btn-ghost btn-xs btn-circle" title="Dismiss">✕</button>
       </div>
-      <div id="scan-source-pills" class="source-pills"></div>
+      <div id="scan-source-pills" class="flex flex-wrap gap-1.5"></div>
     </section>
 
     <!-- Navigation Tabs -->
-    <nav class="tabs">
-      <button class="tab active" data-tab="inventory">📦 Apps &amp; Tech Stacks</button>
-      <button class="tab" data-tab="cves">🔍 CVE Check Table <span id="tab-cve-badge" class="badge">0</span></button>
-      <button class="tab" data-tab="scans">📡 Scan History &amp; Sources</button>
+    <nav role="tablist" class="tabs tabs-box bg-base-100 border border-base-300 p-1.5 w-fit">
+      <button role="tab" class="tab tab-active font-semibold gap-2" data-tab="inventory">📦 Apps &amp; Tech Stacks</button>
+      <button role="tab" class="tab font-semibold gap-2" data-tab="cves">
+        🔍 CVE Check Table
+        <span id="tab-cve-badge" class="badge badge-sm badge-soft badge-primary">0</span>
+      </button>
+      <button role="tab" class="tab font-semibold gap-2" data-tab="scans">📡 Scan History &amp; Sources</button>
     </nav>
 
     <!-- TAB 1: Apps & Tech Stacks -->
     <section id="tab-inventory" class="tab-panel active">
-      <div class="split-layout">
+      <div class="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4 items-start">
         <!-- Apps Sidebar -->
-        <div class="panel">
-          <div class="panel-header">
-            <h2>Applications</h2>
-            <button id="btn-new-app" class="btn btn-primary btn-sm">+ Add App</button>
+        <div class="card bg-base-100 border border-base-300 shadow-sm">
+          <div class="card-body p-4 gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="card-title text-base">Applications</h2>
+              <button id="btn-new-app" class="btn btn-primary btn-xs">+ Add App</button>
+            </div>
+            <div id="apps-list" class="flex flex-col gap-2"></div>
           </div>
-          <div id="apps-list" class="apps-list"></div>
         </div>
 
         <!-- Selected App Modules -->
-        <div class="panel">
-          <div class="panel-header">
-            <div>
-              <h2 id="selected-app-title">Select or Create an App</h2>
-              <p id="selected-app-meta" class="muted"></p>
+        <div class="card bg-base-100 border border-base-300 shadow-sm">
+          <div class="card-body p-4 gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 id="selected-app-title" class="card-title text-base">Select or Create an App</h2>
+                <p id="selected-app-meta" class="text-xs text-base-content/60"></p>
+              </div>
+              <div class="flex flex-wrap gap-1.5" id="app-actions-group" style="display:none;">
+                <button id="btn-scan-app" class="btn btn-primary btn-xs">⚡ Scan App</button>
+                <button id="btn-add-module" class="btn btn-secondary btn-xs">+ Add Module</button>
+                <button id="btn-bulk-module" class="btn btn-outline btn-xs">📋 Bulk Import</button>
+                <button id="btn-edit-app" class="btn btn-ghost btn-xs">Edit App</button>
+                <button id="btn-delete-app" class="btn btn-error btn-soft btn-xs">Delete</button>
+              </div>
             </div>
-            <div class="btn-group" id="app-actions-group" style="display:none;">
-              <button id="btn-scan-app" class="btn btn-primary btn-sm">⚡ Scan App</button>
-              <button id="btn-add-module" class="btn btn-secondary btn-sm">+ Add Module</button>
-              <button id="btn-bulk-module" class="btn btn-secondary btn-sm">📋 Bulk Import</button>
-              <button id="btn-edit-app" class="btn btn-ghost btn-sm">Edit App</button>
-              <button id="btn-delete-app" class="btn btn-danger btn-sm">Delete</button>
-            </div>
-          </div>
 
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Module / Package</th>
-                  <th>Version</th>
-                  <th>Tech Stack</th>
-                  <th>Ecosystem</th>
-                  <th>Vendor</th>
-                  <th>CVEs</th>
-                  <th>Last Scanned</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="modules-tbody">
-                <tr><td colspan="8" class="empty-cell">Select an app on the left or create a new app to add its tech stacks and modules.</td></tr>
-              </tbody>
-            </table>
+            <div class="overflow-x-auto">
+              <table class="table table-sm table-zebra">
+                <thead>
+                  <tr>
+                    <th>Module / Package</th>
+                    <th>Version</th>
+                    <th>Tech Stack</th>
+                    <th>Ecosystem</th>
+                    <th>Vendor</th>
+                    <th>CVEs</th>
+                    <th>Last Scanned</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="modules-tbody">
+                  <tr><td colspan="8" class="text-center text-base-content/60 py-8">Select an app on the left or create a new app to add its tech stacks and modules.</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -122,240 +142,271 @@
 
     <!-- TAB 2: CVE Check Table -->
     <section id="tab-cves" class="tab-panel">
-      <div class="panel">
-        <div class="panel-header">
-          <h2>CVE Check Table</h2>
-          <div class="btn-group">
-            <button id="btn-export-csv" class="btn btn-secondary btn-sm">⬇ Export CSV</button>
-            <button id="btn-export-json" class="btn btn-secondary btn-sm">⬇ Export JSON</button>
+      <div class="card bg-base-100 border border-base-300 shadow-sm">
+        <div class="card-body p-4 gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="card-title text-base">CVE Check Table</h2>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-export-csv" class="btn btn-outline btn-xs">⬇ Export CSV</button>
+              <button id="btn-export-json" class="btn btn-outline btn-xs">⬇ Export JSON</button>
+            </div>
           </div>
-        </div>
 
-        <div class="filter-bar">
-          <input type="text" id="filter-search" placeholder="Search CVE ID, module, tech stack, summary..." />
-          <select id="filter-app"><option value="">All Apps</option></select>
-          <select id="filter-severity">
-            <option value="">All Severities</option>
-            <option value="CRITICAL">CRITICAL</option>
-            <option value="HIGH">HIGH</option>
-            <option value="MEDIUM">MEDIUM</option>
-            <option value="LOW">LOW</option>
-            <option value="UNKNOWN">UNKNOWN</option>
-          </select>
-          <select id="filter-source"><option value="">All Sources</option></select>
-          <select id="filter-triage">
-            <option value="">All Triage</option>
-            <option value="open">Open</option>
-            <option value="investigating">Investigating</option>
-            <option value="mitigated">Mitigated</option>
-            <option value="accepted_risk">Accepted Risk</option>
-            <option value="false_positive">False Positive</option>
-          </select>
-          <label class="checkbox-pill">
-            <input type="checkbox" id="filter-kev" />
-            <span>🔥 CISA KEV Only</span>
-          </label>
-        </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="text" id="filter-search" class="input input-sm flex-1 min-w-[220px]" placeholder="Search CVE ID, module, tech stack, summary..." />
+            <select id="filter-app" class="select select-sm w-auto"><option value="">All Apps</option></select>
+            <select id="filter-severity" class="select select-sm w-auto">
+              <option value="">All Severities</option>
+              <option value="CRITICAL">CRITICAL</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="LOW">LOW</option>
+              <option value="NONE">INFORMATIONAL</option>
+              <option value="UNKNOWN">UNKNOWN</option>
+            </select>
+            <select id="filter-source" class="select select-sm w-auto"><option value="">All Sources</option></select>
+            <select id="filter-triage" class="select select-sm w-auto">
+              <option value="">All Triage</option>
+              <option value="open">Open</option>
+              <option value="investigating">Investigating</option>
+              <option value="mitigated">Mitigated</option>
+              <option value="accepted_risk">Accepted Risk</option>
+              <option value="false_positive">False Positive</option>
+            </select>
+            <label class="label cursor-pointer gap-2 bg-base-200 border border-base-300 rounded-btn px-3 py-1.5 text-xs font-medium">
+              <input type="checkbox" id="filter-kev" class="checkbox checkbox-xs checkbox-error" />
+              <span>🔥 CISA KEV Only</span>
+            </label>
+          </div>
 
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>CVE / Advisory</th>
-                <th>App &amp; Module</th>
-                <th>Tech Stack</th>
-                <th>Severity / CVSS</th>
-                <th>EPSS</th>
-                <th>Confidence</th>
-                <th>Fixed Version(s)</th>
-                <th>Sources</th>
-                <th>Triage</th>
-                <th>Details</th>
-              </tr>
-            </thead>
-            <tbody id="findings-tbody">
-              <tr><td colspan="10" class="empty-cell">No CVE findings yet. Add an app &amp; modules and run a scan.</td></tr>
-            </tbody>
-          </table>
+          <div class="overflow-x-auto">
+            <table class="table table-sm table-zebra">
+              <thead>
+                <tr>
+                  <th>CVE / Advisory</th>
+                  <th>App &amp; Module</th>
+                  <th>Tech Stack</th>
+                  <th>Severity / CVSS</th>
+                  <th>EPSS</th>
+                  <th>Confidence</th>
+                  <th>Fixed Version(s)</th>
+                  <th>Sources</th>
+                  <th>Triage</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="findings-tbody">
+                <tr><td colspan="10" class="text-center text-base-content/60 py-8">No CVE findings yet. Add an app &amp; modules and run a scan.</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- TAB 3: Scan History & Sources -->
     <section id="tab-scans" class="tab-panel">
-      <div class="split-equal">
-        <div class="panel">
-          <div class="panel-header">
-            <h2>Recent Scan Runs</h2>
-            <button id="btn-refresh-scans" class="btn btn-secondary btn-sm">↻ Refresh</button>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div class="card bg-base-100 border border-base-300 shadow-sm">
+          <div class="card-body p-4 gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="card-title text-base">Recent Scan Runs</h2>
+              <button id="btn-refresh-scans" class="btn btn-outline btn-xs">↻ Refresh</button>
+            </div>
+            <div id="scans-list" class="flex flex-col gap-2.5"></div>
           </div>
-          <div id="scans-list" class="scans-list"></div>
         </div>
-        <div class="panel">
-          <div class="panel-header">
-            <h2>Integrated Intelligence Sources</h2>
+        <div class="card bg-base-100 border border-base-300 shadow-sm">
+          <div class="card-body p-4 gap-3">
+            <h2 class="card-title text-base">Integrated Intelligence Sources</h2>
+            <div id="sources-catalog" class="flex flex-col gap-2.5"></div>
           </div>
-          <div id="sources-catalog" class="sources-catalog"></div>
         </div>
       </div>
     </section>
   </main>
 
   <!-- Modal: Create/Edit App -->
-  <div id="modal-app" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3 id="modal-app-title">Add Application</h3>
-        <button class="btn-icon modal-close">✕</button>
+  <dialog id="modal-app" class="modal">
+    <div class="modal-box max-w-xl bg-base-100 border border-base-300">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="modal-app-title" class="text-lg font-bold">Add Application</h3>
+        <button type="button" class="btn btn-ghost btn-sm btn-circle modal-close">✕</button>
       </div>
-      <form id="form-app">
+      <form id="form-app" class="space-y-3">
         <input type="hidden" id="app-id" />
-        <label>App Name *
-          <input type="text" id="app-name" required placeholder="e.g. Customer Billing Portal" />
-        </label>
-        <div class="form-row">
-          <label>Environment
-            <select id="app-env">
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend text-xs">App Name *</legend>
+          <input type="text" id="app-name" class="input w-full" required placeholder="e.g. Customer Billing Portal" />
+        </fieldset>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">Environment</legend>
+            <select id="app-env" class="select w-full">
               <option value="production">Production</option>
               <option value="staging">Staging</option>
               <option value="development">Development</option>
               <option value="internal">Internal</option>
             </select>
-          </label>
-          <label>Owner / Team
-            <input type="text" id="app-owner" placeholder="e.g. Platform Security" />
-          </label>
+          </fieldset>
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">Owner / Team</legend>
+            <input type="text" id="app-owner" class="input w-full" placeholder="e.g. Platform Security" />
+          </fieldset>
         </div>
-        <label>Description
-          <textarea id="app-desc" rows="3" placeholder="Brief summary of application architecture..."></textarea>
-        </label>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-ghost modal-close">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save App</button>
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend text-xs">Description</legend>
+          <textarea id="app-desc" rows="3" class="textarea w-full" placeholder="Brief summary of application architecture..."></textarea>
+        </fieldset>
+        <div class="modal-action">
+          <button type="button" class="btn btn-ghost btn-sm modal-close">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Save App</button>
         </div>
       </form>
     </div>
-  </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
 
   <!-- Modal: Add/Edit Module -->
-  <div id="modal-module" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3 id="modal-module-title">Add Tech Stack / Module</h3>
-        <button class="btn-icon modal-close">✕</button>
+  <dialog id="modal-module" class="modal">
+    <div class="modal-box max-w-2xl bg-base-100 border border-base-300">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="modal-module-title" class="text-lg font-bold">Add Tech Stack / Module</h3>
+        <button type="button" class="btn btn-ghost btn-sm btn-circle modal-close">✕</button>
       </div>
-      <form id="form-module">
+      <form id="form-module" class="space-y-3">
         <input type="hidden" id="module-id" />
-        <div class="form-row">
-          <label>Module / Package Name *
-            <input type="text" id="module-name" required placeholder="e.g. requests, express, nginx, log4j-core" />
-          </label>
-          <label>Identified Version *
-            <input type="text" id="module-version" required placeholder="e.g. 2.28.0, 4.18.2, 1.24.0" />
-          </label>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">Module / Package Name *</legend>
+            <input type="text" id="module-name" class="input w-full" required placeholder="e.g. requests, express, nginx, log4j-core" />
+          </fieldset>
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">Identified Version *</legend>
+            <input type="text" id="module-version" class="input w-full" required placeholder="e.g. 2.28.0, 4.18.2, 1.24.0" />
+          </fieldset>
         </div>
-        <div class="form-row">
-          <label>Ecosystem *
-            <select id="module-ecosystem"></select>
-          </label>
-          <label>Tech Stack Layer / Label
-            <input type="text" id="module-stack" placeholder="e.g. Python Backend, Web Server, Database" />
-          </label>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">Ecosystem *</legend>
+            <select id="module-ecosystem" class="select w-full"></select>
+          </fieldset>
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">Tech Stack Layer / Label</legend>
+            <input type="text" id="module-stack" class="input w-full" placeholder="e.g. Python Backend, Web Server, Database" />
+          </fieldset>
         </div>
-        <div class="form-row">
-          <label>Vendor (optional, helps NVD/MSRC/CIRCL)
-            <input type="text" id="module-vendor" placeholder="e.g. apache, microsoft, nginx" />
-          </label>
-          <label>PURL (optional)
-            <input type="text" id="module-purl" placeholder="e.g. pkg:pypi/requests@2.28.0" />
-          </label>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">Vendor (optional, helps NVD/MSRC/CIRCL)</legend>
+            <input type="text" id="module-vendor" class="input w-full" placeholder="e.g. apache, microsoft, nginx" />
+          </fieldset>
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">PURL (optional)</legend>
+            <input type="text" id="module-purl" class="input w-full" placeholder="e.g. pkg:pypi/requests@2.28.0" />
+          </fieldset>
         </div>
-        <label>CPE 2.3 (optional)
-          <input type="text" id="module-cpe" placeholder="e.g. cpe:2.3:a:f5:nginx:1.24.0:*:*:*:*:*:*:*" />
-        </label>
-        <label>Notes
-          <input type="text" id="module-notes" placeholder="Where this module is used..." />
-        </label>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-ghost modal-close">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save Module</button>
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend text-xs">CPE 2.3 (optional)</legend>
+          <input type="text" id="module-cpe" class="input w-full" placeholder="e.g. cpe:2.3:a:f5:nginx:1.24.0:*:*:*:*:*:*:*" />
+        </fieldset>
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend text-xs">Notes</legend>
+          <input type="text" id="module-notes" class="input w-full" placeholder="Where this module is used..." />
+        </fieldset>
+        <div class="modal-action">
+          <button type="button" class="btn btn-ghost btn-sm modal-close">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Save Module</button>
         </div>
       </form>
     </div>
-  </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
 
   <!-- Modal: Bulk Import Modules -->
-  <div id="modal-bulk" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>Bulk Import Tech Stacks / Modules</h3>
-        <button class="btn-icon modal-close">✕</button>
+  <dialog id="modal-bulk" class="modal">
+    <div class="modal-box max-w-2xl bg-base-100 border border-base-300">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold">Bulk Import Tech Stacks / Modules</h3>
+        <button type="button" class="btn btn-ghost btn-sm btn-circle modal-close">✕</button>
       </div>
-      <form id="form-bulk">
-        <div class="form-row">
-          <label>Default Ecosystem
-            <select id="bulk-ecosystem"></select>
-          </label>
-          <label>Default Tech Stack Label
-            <input type="text" id="bulk-stack" placeholder="e.g. Backend API" />
-          </label>
+      <form id="form-bulk" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">Default Ecosystem</legend>
+            <select id="bulk-ecosystem" class="select w-full"></select>
+          </fieldset>
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">Default Tech Stack Label</legend>
+            <input type="text" id="bulk-stack" class="input w-full" placeholder="e.g. Backend API" />
+          </fieldset>
         </div>
-        <label>Paste requirements.txt, package.json, or lines (<code>name | version | ecosystem | tech_stack</code>)
-          <textarea id="bulk-text" rows="9" required placeholder="flask==2.2.2&#10;requests==2.28.0&#10;nginx | 1.22.0 | generic | Reverse Proxy | nginx"></textarea>
-        </label>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-ghost modal-close">Cancel</button>
-          <button type="submit" class="btn btn-primary">Import Modules</button>
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend text-xs">Paste requirements.txt, package.json, or lines (<code>name | version | ecosystem | tech_stack</code>)</legend>
+          <textarea id="bulk-text" rows="8" class="textarea w-full font-mono text-xs" required placeholder="flask==2.2.2&#10;requests==2.28.0&#10;nginx | 1.22.0 | generic | Reverse Proxy | nginx"></textarea>
+        </fieldset>
+        <div class="modal-action">
+          <button type="button" class="btn btn-ghost btn-sm modal-close">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Import Modules</button>
         </div>
       </form>
     </div>
-  </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
 
   <!-- Modal: Settings / API Keys -->
-  <div id="modal-settings" class="modal hidden">
-    <div class="modal-card modal-wide">
-      <div class="modal-header">
-        <h3>CVE Sources &amp; API Keys</h3>
-        <button class="btn-icon modal-close">✕</button>
+  <dialog id="modal-settings" class="modal">
+    <div class="modal-box max-w-3xl bg-base-100 border border-base-300">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold">CVE Sources &amp; API Keys</h3>
+        <button type="button" class="btn btn-ghost btn-sm btn-circle modal-close">✕</button>
       </div>
-      <form id="form-settings">
-        <div class="form-row">
-          <label>NVD API Key (optional, raises rate limit)
-            <input type="password" id="set-nvd-key" placeholder="Leave blank to keep existing" />
-            <small id="set-nvd-status" class="muted"></small>
-          </label>
-          <label>GitHub Token (optional, raises GHSA limit)
-            <input type="password" id="set-gh-token" placeholder="Leave blank to keep existing" />
-            <small id="set-gh-status" class="muted"></small>
-          </label>
+      <form id="form-settings" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">NVD API Key (optional, raises rate limit)</legend>
+            <input type="password" id="set-nvd-key" class="input w-full" placeholder="Leave blank to keep existing" />
+            <p id="set-nvd-status" class="label text-xs opacity-70"></p>
+          </fieldset>
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs">GitHub Token (optional, raises GHSA limit)</legend>
+            <input type="password" id="set-gh-token" class="input w-full" placeholder="Leave blank to keep existing" />
+            <p id="set-gh-status" class="label text-xs opacity-70"></p>
+          </fieldset>
         </div>
-        <div class="settings-sources">
-          <p class="muted" style="margin-bottom:8px;">Enabled CVE Discovery &amp; Enrichment Sources:</p>
-          <div id="settings-sources-list" class="settings-source-grid"></div>
+        <div>
+          <p class="text-xs text-base-content/70 mb-2 font-medium">Enabled CVE Discovery &amp; Enrichment Sources:</p>
+          <div id="settings-sources-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2"></div>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-ghost modal-close">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save Settings</button>
+        <div class="modal-action">
+          <button type="button" class="btn btn-ghost btn-sm modal-close">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Save Settings</button>
         </div>
       </form>
     </div>
-  </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
 
-  <!-- Drawer / Modal: CVE Details -->
-  <div id="modal-cve-detail" class="modal hidden">
-    <div class="modal-card modal-wide">
-      <div class="modal-header">
+  <!-- Modal: CVE Details -->
+  <dialog id="modal-cve-detail" class="modal">
+    <div class="modal-box max-w-4xl bg-base-100 border border-base-300">
+      <div class="flex items-start justify-between gap-3 mb-4">
         <div>
-          <h3 id="detail-cve-id">CVE-XXXX-XXXX</h3>
-          <p id="detail-subtitle" class="muted"></p>
+          <h3 id="detail-cve-id" class="text-lg font-bold">CVE-XXXX-XXXX</h3>
+          <p id="detail-subtitle" class="text-xs text-base-content/60"></p>
         </div>
-        <button class="btn-icon modal-close">✕</button>
+        <button type="button" class="btn btn-ghost btn-sm btn-circle modal-close">✕</button>
       </div>
-      <div id="detail-body" class="detail-body"></div>
+      <div id="detail-body" class="space-y-3"></div>
     </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
+
+  <!-- Toast Container -->
+  <div class="toast toast-end toast-bottom z-50">
+    <div id="toast" class="alert alert-info shadow-lg hidden text-sm py-2.5 px-4"></div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
   <script src="/static/app.js"></script>
 </body>
 </html>
