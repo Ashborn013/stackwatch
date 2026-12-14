@@ -247,7 +247,7 @@ async function selectApp(appId) {
     $("#selected-app-meta").textContent = "";
     $("#app-actions-group").style.display = "none";
     $("#modules-tbody").innerHTML =
-      `<tr><td colspan="8" class="text-center text-base-content/60 py-8">Select an app on the left or create a new app to add its tech stacks and modules.</td></tr>`;
+      `<tr><td colspan="9" class="text-center text-base-content/60 py-8">Select an app on the left or create a new app to add its tech stacks and modules.</td></tr>`;
     return;
   }
 
@@ -260,10 +260,25 @@ async function selectApp(appId) {
   renderModules();
 }
 
+function renderLatestVersionCell(latestVersion, versionStatus) {
+  if (!latestVersion) {
+    return `<span class="text-xs text-base-content/50">—</span>`;
+  }
+  let badge = "";
+  if (versionStatus === "outdated") {
+    badge = `<span class="badge badge-xs badge-soft badge-warning">Update available</span>`;
+  } else if (versionStatus === "current") {
+    badge = `<span class="badge badge-xs badge-soft badge-success">Up to date</span>`;
+  } else if (versionStatus === "ahead") {
+    badge = `<span class="badge badge-xs badge-soft badge-info">Ahead</span>`;
+  }
+  return `<div class="flex flex-wrap items-center gap-1.5 whitespace-nowrap"><code class="kbd kbd-xs font-mono">${esc(latestVersion)}</code>${badge}</div>`;
+}
+
 function renderModules() {
   const tbody = $("#modules-tbody");
   if (!state.modules.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="text-center text-base-content/60 py-8">No modules added to this app yet. Use "+ Add Module" or "Bulk Import".</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="text-center text-base-content/60 py-8">No modules added to this app yet. Use "+ Add Module" or "Bulk Import".</td></tr>`;
     return;
   }
   tbody.innerHTML = state.modules
@@ -275,6 +290,7 @@ function renderModules() {
           ${m.notes ? `<div class="text-xs text-base-content/60">${esc(m.notes)}</div>` : ""}
         </td>
         <td><code class="kbd kbd-xs font-mono">${esc(m.version)}</code></td>
+        <td>${renderLatestVersionCell(m.latest_version, m.version_status)}</td>
         <td class="text-xs">${esc(m.tech_stack || "—")}</td>
         <td><span class="badge badge-xs badge-outline">${esc(m.ecosystem)}</span></td>
         <td class="text-xs">${esc(m.vendor || "—")}</td>
@@ -364,6 +380,7 @@ function renderFindings() {
         <td class="min-w-[140px]">
           <div class="font-semibold text-xs">${esc(f.app_name)}</div>
           <div class="text-xs text-base-content/60 whitespace-nowrap">${esc(f.module_name)} <code class="kbd kbd-xs font-mono">${esc(f.module_version)}</code></div>
+          ${f.latest_version ? `<div class="text-[11px] text-base-content/70 whitespace-nowrap mt-0.5">Latest: <code class="kbd kbd-xs font-mono">${esc(f.latest_version)}</code>${f.version_status === "outdated" ? ` <span class="badge badge-xs badge-soft badge-warning">Outdated</span>` : ""}</div>` : ""}
         </td>
         <td class="text-xs min-w-[100px]">${esc(f.tech_stack || f.ecosystem)}</td>
         <td class="whitespace-nowrap">
@@ -406,7 +423,8 @@ function renderFindings() {
 
 function openCveDetail(f) {
   $("#detail-cve-id").textContent = `${f.cve_id}${f.in_kev ? " — 🔥 CISA KEV" : ""}`;
-  $("#detail-subtitle").textContent = `${f.app_name} → ${f.module_name} (${f.module_version}) • ${f.ecosystem}`;
+  const latestNote = f.latest_version ? ` • Latest: ${f.latest_version}` : "";
+  $("#detail-subtitle").textContent = `${f.app_name} → ${f.module_name} (${f.module_version}${latestNote}) • ${f.ecosystem}`;
 
   const refsHtml = (f.references || [])
     .map((r) => `<a href="${esc(r)}" target="_blank" rel="noopener noreferrer" class="link link-info text-xs break-all">${esc(r)}</a>`)

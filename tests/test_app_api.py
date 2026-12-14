@@ -89,9 +89,18 @@ def test_web_ui_and_crud_api(tmp_path: Path):
         [{"cve_id": "CVE-2023-30861", "matched_sources": ["OSV.dev"], "fixed_versions": ["2.3.2"]}],
     )
 
+    # Mark module scanned with latest_version and check API + CSV export
+    db.mark_module_scanned(cfg.db_path, mod_id, latest_version="2.3.3")
+    mods_res = client.get(f"/api/modules?app_id={app_id}")
+    assert mods_res.status_code == 200
+    mod_row = next(m for m in mods_res.json["modules"] if m["id"] == mod_id)
+    assert mod_row["latest_version"] == "2.3.3"
+    assert mod_row["version_status"] == "current"
+
     f_res = client.get("/api/findings?kev_only=true&severity=HIGH")
     assert f_res.status_code == 200
     assert f_res.json["count"] == 1
+    assert f_res.json["findings"][0]["latest_version"] == "2.3.3"
     finding_id = f_res.json["findings"][0]["id"]
 
     triage_res = client.patch(
@@ -103,6 +112,8 @@ def test_web_ui_and_crud_api(tmp_path: Path):
 
     csv_res = client.get("/api/findings/export?format=csv")
     assert csv_res.status_code == 200
+    assert b"Latest Version" in csv_res.data
+    assert b"2.3.3" in csv_res.data
     assert b"CVE-2023-30861" in csv_res.data
 
     # Settings

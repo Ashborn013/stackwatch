@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from stackwatch.version_matcher import compare_versions, normalize_version_str
+
 _DB_LOCK = threading.RLock()
 
 
@@ -63,6 +65,8 @@ def init_db(db_path: Path) -> None:
                 purl TEXT NOT NULL DEFAULT '',
                 cpe TEXT NOT NULL DEFAULT '',
                 notes TEXT NOT NULL DEFAULT '',
+                latest_version TEXT NOT NULL DEFAULT '',
+                latest_version_checked_at TEXT,
                 last_scanned_at TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
@@ -145,6 +149,35 @@ def init_db(db_path: Path) -> None:
             );
             """
         )
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(modules)").fetchall()}
+        if "latest_version" not in cols:
+            conn.execute("ALTER TABLE modules ADD COLUMN latest_version TEXT NOT NULL DEFAULT ''")
+        if "latest_version_checked_at" not in cols:
+            conn.execute("ALTER TABLE modules ADD COLUMN latest_version_checked_at TEXT")
+
+
+def _compute_version_status(installed: str, latest: str) -> str:
+    inst = normalize_version_str(installed)
+    lat = normalize_version_str(latest)
+    if not inst or not lat:
+        return ""
+    if not any(c.isdigit() for c in inst) or not any(c.isdigit() for c in lat):
+        return ""
+    cmp = compare_versions(inst, lat)
+    if cmp < 0:
+        return "outdated"
+    if cmp == 0:
+        return "current"
+    return "ahead"
+
+
+def _attach_module_version_status(mod: dict[str, Any]) -> dict[str, Any]:
+    mod.setdefault("latest_version", "")
+    mod["version_status"] = _compute_version_status(
+        str(mod.get("version") or ""),
+        str(mod.get("latest_version") or ""),
+    )
+    return mod
 
 
 def _json_loads(raw: str | None, default: Any) -> Any:
@@ -267,7 +300,7 @@ def list_modules(db_path: Path, app_id: int | None = None) -> list[dict[str, Any
     query += " GROUP BY m.id ORDER BY a.name ASC, m.tech_stack ASC, m.name ASC"
     with get_conn(db_path) as conn:
         rows = conn.execute(query, params).fetchall()
-        return [dict(r) for r in rows]
+        return [_attach_module_version_status(dict(r)) for r in rows]
 
 
 def get_module(db_path: Path, module_id: int) -> dict[str, Any] | None:
@@ -281,7 +314,7 @@ def get_module(db_path: Path, module_id: int) -> dict[str, Any] | None:
             """,
             (module_id,),
         ).fetchone()
-        return dict(row) if row else None
+        return _attach_module_version_status(dict(row)) if row else None
 
 
 def create_module(
@@ -323,7 +356,7 @@ def create_module(
             "SELECT m.*, a.name AS app_name FROM modules m JOIN apps a ON a.id = m.app_id WHERE m.id = ?",
             (cur.lastrowid,),
         ).fetchone()
-        return dict(row)
+        return _attach_module_version_status(dict(row))
 
 
 def update_module(db_path: Path, module_id: int, fields: dict[str, Any]) -> dict[str, Any] | None:
@@ -334,12 +367,17 @@ def update_module(db_path: Path, module_id: int, fields: dict[str, Any]) -> dict
     allowed = ("name", "tech_stack", "ecosystem", "vendor", "version", "purl", "cpe", "notes")
     updated = {k: (str(fields[k]).strip() if k in fields and fields[k] is not None else existing[k]) for k in allowed}
     updated["ecosystem"] = (updated["ecosystem"] or "generic").lower()
+    identity_changed = (
+        updated["name"] != existing["name"] or updated["ecosystem"] != (existing["ecosystem"] or "generic").lower()
+    )
+    latest_version = "" if identity_changed else existing.get("latest_version", "")
+    latest_checked = None if identity_changed else existing.get("latest_version_checked_at")
     with get_conn(db_path) as conn:
         conn.execute(
             """
             UPDATE modules
             SET name = ?, tech_stack = ?, ecosystem = ?, vendor = ?, version = ?,
-                purl = ?, cpe = ?, notes = ?, updated_at = ?
+                purl = ?, cpe = ?, notes = ?, latest_version = ?, latest_version_checked_at = ?, updated_at = ?
             WHERE id = ?
             """,
             (
@@ -351,6 +389,8 @@ def update_module(db_path: Path, module_id: int, fields: dict[str, Any]) -> dict
                 updated["purl"],
                 updated["cpe"],
                 updated["notes"],
+                latest_version,
+                latest_checked,
                 now,
                 module_id,
             ),
@@ -358,10 +398,20 @@ def update_module(db_path: Path, module_id: int, fields: dict[str, Any]) -> dict
     return get_module(db_path, module_id)
 
 
-def mark_module_scanned(db_path: Path, module_id: int) -> None:
+def mark_module_scanned(db_path: Path, module_id: int, latest_version: str | None = None) -> None:
     now = utc_now_iso()
     with get_conn(db_path) as conn:
-        conn.execute("UPDATE modules SET last_scanned_at = ?, updated_at = ? WHERE id = ?", (now, now, module_id))
+        if latest_version:
+            conn.execute(
+                """
+                UPDATE modules
+                SET latest_version = ?, latest_version_checked_at = ?, last_scanned_at = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (latest_version.strip(), now, now, now, module_id),
+            )
+        else:
+            conn.execute("UPDATE modules SET last_scanned_at = ?, updated_at = ? WHERE id = ?", (now, now, module_id))
 
 
 def delete_module(db_path: Path, module_id: int) -> bool:
@@ -548,6 +598,7 @@ def list_findings(
             m.ecosystem AS ecosystem,
             m.vendor AS vendor,
             m.version AS module_version,
+            m.latest_version AS latest_version,
             c.primary_id,
             c.aliases_json,
             c.summary,
@@ -624,6 +675,11 @@ def list_findings(
             item["sources"] = _json_loads(item.pop("sources_json"), [])
             item["raw_enrichment"] = _json_loads(item.pop("raw_enrichment_json"), {})
             item["in_kev"] = bool(item["in_kev"])
+            item["latest_version"] = item.get("latest_version") or ""
+            item["version_status"] = _compute_version_status(
+                str(item.get("module_version") or ""),
+                str(item["latest_version"]),
+            )
             if source:
                 all_sources = {s.lower() for s in (item["matched_sources"] + item["sources"])}
                 if source.lower() not in all_sources:

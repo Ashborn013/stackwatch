@@ -19,6 +19,7 @@ from stackwatch.sources import (
     enrich_cve_euvd,
     enrich_cve_msrc,
     fetch_epss_scores,
+    fetch_latest_version,
     load_kev_index,
     query_circl,
     query_depsdev,
@@ -164,8 +165,10 @@ async def scan_modules_async(
 
         all_discovered_cves: dict[str, dict[str, Any]] = {}
         per_module_merged: list[tuple[dict[str, Any], dict[str, dict[str, Any]]]] = []
+        latest_versions_by_mod: dict[int, str] = {}
+        latest_resolved = 0
 
-        # Phase 1: Discovery across sources for each module
+        # Phase 1: Discovery across sources for each module (+ latest version lookup)
         for mod in modules:
             target = ModuleTarget(
                 id=int(mod["id"]),
@@ -195,7 +198,24 @@ async def scan_modules_async(
             if "circl" in enabled:
                 tasks.append(query_circl(client, target))
 
-            results: list[SourceQueryResult] = await asyncio.gather(*tasks) if tasks else []
+            latest_task = fetch_latest_version(client, target)
+            if tasks:
+                gathered = await asyncio.gather(latest_task, *tasks)
+                latest_ver, latest_msg = gathered[0]
+                results: list[SourceQueryResult] = list(gathered[1:])
+            else:
+                latest_ver, latest_msg = await latest_task
+                results = []
+
+            if latest_ver:
+                latest_versions_by_mod[int(mod["id"])] = latest_ver
+                latest_resolved += 1
+            source_stats["Latest Version"] = {
+                "status": "ok",
+                "message": f"Resolved {latest_resolved}/{completed_modules + 1} module(s); last: {latest_msg}",
+                "hits": latest_resolved,
+            }
+
             module_hits: list[AdvisoryHit] = []
             for res in results:
                 module_hits.extend(res.hits)
@@ -357,7 +377,11 @@ async def scan_modules_async(
                 for cid, cdata in merged.items()
             ]
             db.replace_module_findings(db_path, int(mod["app_id"]), int(mod["id"]), mod_findings)
-            db.mark_module_scanned(db_path, int(mod["id"]))
+            db.mark_module_scanned(
+                db_path,
+                int(mod["id"]),
+                latest_version=latest_versions_by_mod.get(int(mod["id"])),
+            )
             total_findings += len(mod_findings)
 
         if scan_id is not None:
